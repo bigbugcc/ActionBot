@@ -71,12 +71,12 @@ readelf() {
 }
 export -f curl sha256sum tar go file readelf
 cd "$TEST_ROOT"
-bash "$TEST_SCRIPT" install && bash "$TEST_SCRIPT" build '-w -s -X example.buildCommit=abc12345'
+bash "$TEST_SCRIPT" install && bash "$TEST_SCRIPT" build '-w -s -X example.buildCommit=abc12345' "$@"
 '''
 
 
 class CrossBuildTests(unittest.TestCase):
-    def invoke(self, arch="amd64", variant="", mode="success", buildarch="amd64", targetos="linux"):
+    def invoke(self, arch="amd64", variant="", mode="success", buildarch="amd64", targetos="linux", target=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             trace = root / "trace"
@@ -85,8 +85,19 @@ class CrossBuildTests(unittest.TestCase):
                    "TOOLCHAIN_DIR": (root / "toolchain").as_posix(),
                    "BUILDARCH": buildarch, "TARGETOS": targetos,
                    "TARGETARCH": arch, "TARGETVARIANT": variant}
-            result = subprocess.run([BASH, "-c", DRIVER], env=env, text=True, capture_output=True)
+            args = [] if target is None else [target]
+            result = subprocess.run([BASH, "-c", DRIVER, "driver", *args], env=env, text=True, capture_output=True)
             return result, trace.read_text() if trace.exists() else ""
+
+    def test_package_build_compiles_the_whole_directory(self):
+        result, trace = self.invoke(target=".")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("-o build/x-ui .\n", trace)
+
+    def test_unknown_build_target_is_rejected_before_compilation(self):
+        result, trace = self.invoke(target="./...")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("compile linux/", trace)
 
     def test_all_five_targets_keep_cgo_and_use_the_matching_musl_toolchain(self):
         for arch, variant, toolchain, goarm in (
@@ -102,6 +113,7 @@ class CrossBuildTests(unittest.TestCase):
                 self.assertIn("test-gcc.br_real", trace)
                 self.assertRegex(trace, r"cc=\S*/test-gcc\.br_real args=")
                 self.assertIn("-p 2", trace)
+                self.assertIn("-o build/x-ui main.go\n", trace)
                 self.assertIn("-X example.buildCommit=abc12345", trace)
                 self.assertIn("-linkmode external -extldflags '-static'", trace)
                 self.assertRegex(trace, r"[0-9a-f]{64}  .+archive.tar.xz")

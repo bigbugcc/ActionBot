@@ -65,6 +65,11 @@ case ${1:-} in
     tar -xJf "$tmp/archive.tar.xz" --strip-components=1 -C "$TOOLCHAIN_DIR"
     ;;
   build)
+    go_target=${3-main.go}
+    case "$go_target" in
+      main.go|.) ;;
+      *) echo "Unsupported Go build target: $go_target" >&2; exit 1 ;;
+    esac
     export PATH="$TOOLCHAIN_DIR/bin:$PATH"
     phase=compiler-selection
     # Bootlin also ships symlink aliases matching this glob. Select the real
@@ -98,7 +103,7 @@ case ${1:-} in
     compiler_version=$("$CC" --version)
     printf 'compiler=%s version=%s\n' "$CC" "${compiler_version%%$'\n'*}"
     phase=compile
-    go build -v -p 2 -ldflags "${2:--w -s} -linkmode external -extldflags '-static'" -o build/x-ui main.go
+    go build -v -p 2 -ldflags "${2:--w -s} -linkmode external -extldflags '-static'" -o build/x-ui "$go_target"
     file build/x-ui
     phase=elf-check
     program_headers=$(readelf -l build/x-ui)
@@ -108,5 +113,5 @@ case ${1:-} in
       exit 1
     fi
     ;;
-  *) echo 'Usage: cross-build.sh install | build [Go linker flags]' >&2; exit 1 ;;
+  *) echo 'Usage: cross-build.sh install | build [Go linker flags [main.go|.]]' >&2; exit 1 ;;
 esac

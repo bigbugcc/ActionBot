@@ -151,10 +151,14 @@ def configure(root):
         "RUN /usr/local/bin/3x-ui-cross-build install\n\nCOPY . .",
         "Go source COPY",
     )
+    # v3.13.0 split the main package across multiple Go files.
+    build = re.search(r'^RUN go build -ldflags "-w -s" -o build/x-ui (main\.go|\.)$', docker, re.M)
+    if build is None or len(re.findall(r"^RUN go build\b", docker, re.M)) != 1:
+        raise ValueError("Upstream native Go cross-compilation changed; review the build patch")
     docker = replace_once(
-        docker, 'RUN go build -ldflags "-w -s" -o build/x-ui main.go',
+        docker, build[0],
         "RUN --mount=type=cache,id=3x-ui-go-${TARGETARCH}-${TARGETVARIANT},target=/root/.cache/go-build,sharing=locked \\\n"
-        '    /usr/local/bin/3x-ui-cross-build build "-w -s"',
+        f'    /usr/local/bin/3x-ui-cross-build build "-w -s" {build[1]}',
         "native Go cross-compilation",
     )
     invocation = re.search(r'^RUN \./DockerInit\.sh "\$TARGETARCH"(?: "\$TARGETVARIANT")?$', docker, re.M)

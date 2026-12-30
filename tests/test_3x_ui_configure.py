@@ -106,9 +106,15 @@ class ConfigureTests(unittest.TestCase):
 
     def test_stable_build_keeps_upstream_linker_flags(self):
         docker = self.configure()
-        self.assertIn('3x-ui-cross-build build "-w -s"', docker)
+        self.assertIn('3x-ui-cross-build build "-w -s" main.go\n', docker)
         self.assertNotIn("internal/config.buildCommit", docker)
         self.assertNotIn("internal/config.buildDate", docker)
+
+    def test_upstream_package_build_keeps_directory_target(self):
+        path = self.root / "Dockerfile"
+        path.write_text(path.read_text().replace("-o build/x-ui main.go", "-o build/x-ui ."))
+        builder = self.stages(self.configure())["builder"]
+        self.assertIn('3x-ui-cross-build build "-w -s" .\n', builder)
 
     def test_numeric_alpine_tag_and_equivalent_package_whitespace_are_supported(self):
         path = self.root / "Dockerfile"
@@ -204,6 +210,8 @@ class ConfigureTests(unittest.TestCase):
             ("Dockerfile", docker.replace("FROM golang:1.27-alpine AS builder", "FROM unknown AS builder")),
             ("Dockerfile", docker.replace("COPY . .", "COPY ./ ./")),
             ("Dockerfile", docker.replace('RUN go build -ldflags "-w -s"', 'RUN go build -tags custom -ldflags "-w -s"')),
+            ("Dockerfile", docker.replace("-o build/x-ui main.go", "-o build/x-ui ./...")),
+            ("Dockerfile", docker + '\nRUN go build -ldflags "-w -s" -o build/x-ui .\n'),
             ("Dockerfile", docker.replace('RUN ./DockerInit.sh "$TARGETARCH"', 'RUN ./DownloadResources.sh "$TARGETARCH"')),
             ("Dockerfile", docker.replace("COPY --from=builder /app/build/ /app/", "COPY --from=builder /app/output/ /app/")),
             ("DockerInit.sh", init.replace('FNAME="i386"', 'FNAME="x86"')),
